@@ -7,7 +7,7 @@ Org-wide files for [Wobbly-CWAN](https://github.com/Wobbly-CWAN):
 
 ## `mod-build.yml`
 
-Builds a BepInEx mod, packages it as a CKAN-ready zip, and on `v*` tags creates the GitHub release.
+Builds a BepInEx mod, packages it as a CWAN-ready zip, and on `v*` tags creates the GitHub release.
 
 ```yaml
 jobs:
@@ -17,14 +17,14 @@ jobs:
       contents: write
     with:
       project: src/MyMod/MyMod.csproj
-      mod-id: MyMod        # CKAN identifier, also the folder inside the zip
+      mod-id: MyMod        # catalog identifier, also the folder inside the zip
       # assembly-name: X   # only if the DLL name differs from mod-id
       # pack: true         # also produce a nupkg artifact
 ```
 
 What it produces:
 
-- Artifact `mod-zip`: `<mod-id>-<version>.zip` containing `<mod-id>/<assembly>.dll`, plus `.pdb`/`.xml` and the repo's license files if present. A CKAN install stanza of `find: <mod-id>` with `install_to: BepInEx/plugins` installs it.
+- Artifact `mod-zip`: `<mod-id>-<version>.zip` containing `<mod-id>/<assembly>.dll`, plus `.pdb`/`.xml` and the repo's license files if present. A CWAN install stanza of `find: <mod-id>` with `install_to: BepInEx/plugins` installs it.
 - Artifact `nupkg` (when `pack: true`).
 - On a `v1.2.3` tag, the version is `1.2.3` (passed as `-p:Version`), and a GitHub release named after the tag gets the zip. Otherwise the version comes from the project's `<Version>`.
 

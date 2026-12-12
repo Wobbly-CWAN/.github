@@ -1,6 +1,6 @@
 # Reusable build for Wobbly-CWAN mods.
 #
-# Builds a BepInEx mod project, packages it as a CKAN-ready zip
+# Builds a BepInEx mod project, packages it as a CWAN-ready zip
 # (<mod-id>-<version>.zip containing <mod-id>/<assembly>.dll), optionally packs a
 # NuGet package, and on v* tags creates the GitHub release with the zip attached.
 #
@@ -29,7 +29,7 @@ on:
         required: true
         type: string
       mod-id:
-        description: CKAN identifier. Also the folder name inside the zip.
+        description: Mod identifier in the CWAN catalog. Also the folder name inside the zip.
         required: true
         type: string
       assembly-name:
@@ -98,7 +98,7 @@ jobs:
           VERSION_PROPS: ${{ steps.version.outputs.props }}
         run: dotnet build "$PROJECT" -c Release --no-restore $VERSION_PROPS
 
-      - name: Package CKAN zip
+      - name: Package mod zip
         id: zip
         shell: bash
         env:

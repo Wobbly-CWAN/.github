@@ -10,7 +10,7 @@ Everything here is open source, and the mod catalog is just a git repository. No
 
 | Repo | What it is |
 |---|---|
-| [CKAN](https://github.com/Wobbly-CWAN/CKAN) | The mod manager: a fork of CKAN that knows Wobbly Life |
+| [CWAN](https://github.com/Wobbly-CWAN/CWAN) | The mod manager, based on CKAN, the Kerbal Space Program mod manager |
 | [CWAN-meta](https://github.com/Wobbly-CWAN/CWAN-meta) | The catalog the client reads (bot-written) |
 | [CWAN-NetKAN](https://github.com/Wobbly-CWAN/CWAN-NetKAN) | Where mods get submitted, as short spec files |
 | [ModdingToolkit](https://github.com/Wobbly-CWAN/ModdingToolkit) | The base library every CWAN mod builds on |
@@ -18,7 +18,7 @@ Everything here is open source, and the mod catalog is just a git repository. No
 
 ## For players
 
-Download the mod manager from the [CKAN releases](https://github.com/Wobbly-CWAN/CKAN/releases), point it at your Wobbly Life folder, and install mods. It installs BepInEx (the mod loader) for you.
+Download the mod manager from the [CWAN releases](https://github.com/Wobbly-CWAN/CWAN/releases), point it at your Wobbly Life folder, and install mods. It installs BepInEx (the mod loader) for you.
 
 ## For modders
 
