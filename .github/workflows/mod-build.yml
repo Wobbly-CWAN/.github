@@ -1,0 +1,164 @@
+# Reusable build for Wobbly-CWAN mods.
+#
+# Builds a BepInEx mod project, packages it as a CKAN-ready zip
+# (<mod-id>-<version>.zip containing <mod-id>/<assembly>.dll), optionally packs a
+# NuGet package, and on v* tags creates the GitHub release with the zip attached.
+#
+# NuGet publishing is NOT done here: nuget.org trusted publishing validates that the
+# workflow running `NuGet/login` lives in the publishing repo itself. Call this
+# workflow with `pack: true`, then push the `nupkg` artifact from a job in your own
+# repo's workflow file. See ModdingToolkit's release.yml for an example.
+#
+# Usage:
+#   jobs:
+#     build:
+#       uses: Wobbly-CWAN/.github/.github/workflows/mod-build.yml@main
+#       permissions:
+#         contents: write
+#       with:
+#         project: src/MyMod/MyMod.csproj
+#         mod-id: MyMod
+
+name: Build mod (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      project:
+        description: Path to the mod's .csproj, relative to the repo root.
+        required: true
+        type: string
+      mod-id:
+        description: CKAN identifier. Also the folder name inside the zip.
+        required: true
+        type: string
+      assembly-name:
+        description: Assembly name, if it differs from mod-id.
+        required: false
+        type: string
+        default: ""
+      pack:
+        description: Also run `dotnet pack` and upload the `nupkg` artifact.
+        required: false
+        type: boolean
+        default: false
+      dotnet-version:
+        description: .NET SDK version to install.
+        required: false
+        type: string
+        default: "10.0.x"
+    outputs:
+      version:
+        description: The version that was built.
+        value: ${{ jobs.build.outputs.version }}
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    env:
+      PROJECT: ${{ inputs.project }}
+      MOD_ID: ${{ inputs.mod-id }}
+      ASSEMBLY_NAME: ${{ inputs.assembly-name }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ inputs.dotnet-version }}
+
+      - name: Work out version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            echo "props=-p:Version=$version" >> "$GITHUB_OUTPUT"
+          else
+            version="$(dotnet msbuild "$PROJECT" -getProperty:Version)"
+            echo "props=" >> "$GITHUB_OUTPUT"
+          fi
+          if [[ -z "$version" ]]; then
+            echo "::error::Could not determine the version (set <Version> in the project or push a v* tag)"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Building $MOD_ID $version"
+
+      - name: Restore
+        run: dotnet restore "$PROJECT"
+
+      - name: Build
+        env:
+          VERSION_PROPS: ${{ steps.version.outputs.props }}
+        run: dotnet build "$PROJECT" -c Release --no-restore $VERSION_PROPS
+
+      - name: Package CKAN zip
+        id: zip
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          VERSION_PROPS: ${{ steps.version.outputs.props }}
+        run: |
+          set -euo pipefail
+          target="$(dotnet msbuild "$PROJECT" -p:Configuration=Release $VERSION_PROPS -getProperty:TargetPath)"
+          outdir="$(dirname "$target")"
+          asm="${ASSEMBLY_NAME:-$MOD_ID}"
+          if [[ ! -f "$outdir/$asm.dll" ]]; then
+            echo "::error::$outdir/$asm.dll not found. Set assembly-name if it differs from mod-id."
+            exit 1
+          fi
+          stage="dist/stage/$MOD_ID"
+          mkdir -p "$stage"
+          cp "$outdir/$asm.dll" "$stage/"
+          for ext in pdb xml; do
+            if [[ -f "$outdir/$asm.$ext" ]]; then cp "$outdir/$asm.$ext" "$stage/"; fi
+          done
+          # Ship license texts next to the DLL (needed for LGPL/GPL distribution).
+          for f in LICENSE LICENSE.md LICENSE.txt COPYING COPYING.LESSER; do
+            if [[ -f "$f" ]]; then cp "$f" "$stage/"; fi
+          done
+          zip_name="$MOD_ID-$VERSION.zip"
+          (cd dist/stage && zip -r "../$zip_name" "$MOD_ID")
+          unzip -l "dist/$zip_name"
+          echo "name=$zip_name" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mod-zip
+          path: dist/${{ steps.zip.outputs.name }}
+          if-no-files-found: error
+
+      - name: Pack NuGet package
+        if: inputs.pack
+        env:
+          VERSION_PROPS: ${{ steps.version.outputs.props }}
+        run: dotnet pack "$PROJECT" -c Release --no-build $VERSION_PROPS -o dist/nupkg
+
+      - uses: actions/upload-artifact@v7
+        if: inputs.pack
+        with:
+          name: nupkg
+          path: dist/nupkg/*.nupkg
+          if-no-files-found: error
+
+      - name: Create or update GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ZIP: dist/${{ steps.zip.outputs.name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$ZIP" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$ZIP" \
+              --title "$MOD_ID $VERSION" --generate-notes --verify-tag
+          fi
