@@ -67,6 +67,27 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Warns (never fails) when the plugin's BepInDependency on the toolkit and the netkan's min_version differ.
+      - name: Check the toolkit version the mod asks for
+        shell: bash
+        run: |
+          set -uo pipefail
+          dir="$(dirname "$PROJECT")"
+          code="$(grep -rhoE 'BepInDependency\("cwan\.moddingtoolkit", *"[0-9][^"]*"' --include='*.cs' "$dir" 2>/dev/null | grep -oE '"[0-9][^"]*"' | tr -d '"' | sort -u || true)"
+          netkan="$(ls ./*.netkan 2>/dev/null | head -1 || true)"
+          nk=""
+          if [[ -n "$netkan" ]]; then
+            nk="$(awk '/- name: ModdingToolkit/{f=1;next} f&&/min_version:/{print $2;exit} f&&/- name:/{exit}' "$netkan" | tr -d "\"'" || true)"
+          fi
+          if [[ -z "$code" || -z "$nk" ]]; then
+            echo "No toolkit version pair to compare (plugin: '${code:-none}', netkan: '${nk:-none}')"
+          elif [[ "$code" != "$nk" ]]; then
+            echo "::warning file=${netkan#./}::The plugin's BepInDependency asks for ModdingToolkit ${code//$'\n'/, } but ${netkan#./} has min_version $nk. Keep them the same: CWAN installs by the netkan, BepInEx refuses to load by the plugin."
+          else
+            echo "ModdingToolkit $code in both the plugin and ${netkan#./}"
+          fi
+          exit 0
+
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ inputs.dotnet-version }}
