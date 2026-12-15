@@ -140,8 +140,8 @@ jobs:
           for ext in pdb xml; do
             if [[ -f "$outdir/$asm.$ext" ]]; then cp "$outdir/$asm.$ext" "$stage/"; fi
           done
-          # Ship license texts next to the DLL (needed for LGPL/GPL distribution).
-          for f in LICENSE LICENSE.md LICENSE.txt COPYING COPYING.LESSER; do
+          # Ship license texts and third-party notices next to the DLL (needed for LGPL/GPL and MIT/BSD distribution).
+          for f in LICENSE LICENSE.md LICENSE.txt COPYING COPYING.LESSER THIRD-PARTY-NOTICES THIRD-PARTY-NOTICES.md THIRD-PARTY-NOTICES.txt; do
             if [[ -f "$f" ]]; then cp "$f" "$stage/"; fi
           done
           zip_name="$MOD_ID-$VERSION.zip"
