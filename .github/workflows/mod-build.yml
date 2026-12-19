@@ -3,6 +3,9 @@
 # Builds a BepInEx mod project, packages it as a CWAN-ready zip
 # (<mod-id>-<version>.zip containing <mod-id>/<assembly>.dll), optionally packs a
 # NuGet package, and on v* tags creates the GitHub release with the zip attached.
+# A project on WobblyCWAN.Sdk gets its zips from the SDK's CwanPack target instead:
+# <mod-id>-<version>.zip (Steam) and <mod-id>-IL2CPP-<version>.zip (Game Pass), after
+# CwanPack checks the netkan's toolkit min_version against <ToolkitVersion>.
 #
 # NuGet publishing is NOT done here: nuget.org trusted publishing validates that the
 # workflow running `NuGet/login` lives in the publishing repo itself. Call this
@@ -67,8 +70,23 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ inputs.dotnet-version }}
+
+      - name: Is the project on WobblyCWAN.Sdk
+        id: sdk
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="$(dotnet msbuild "$PROJECT" -getProperty:UsingWobblyCWANSdk)"
+          echo "sdk=${sdk:-false}" >> "$GITHUB_OUTPUT"
+          echo "WobblyCWAN.Sdk: ${sdk:-false}"
+
       # Warns (never fails) when the plugin's BepInDependency on the toolkit and the netkan's min_version differ.
+      # SDK projects skip it: CwanPack checks the same pair, and fails on a difference.
       - name: Check the toolkit version the mod asks for
+        if: steps.sdk.outputs.sdk != 'true'
         shell: bash
         run: |
           set -uo pipefail
@@ -87,10 +105,6 @@ jobs:
             echo "ModdingToolkit $code in both the plugin and ${netkan#./}"
           fi
           exit 0
-
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: ${{ inputs.dotnet-version }}
 
       - name: Work out version
         id: version
@@ -119,8 +133,18 @@ jobs:
           VERSION_PROPS: ${{ steps.version.outputs.props }}
         run: dotnet build "$PROJECT" -c Release --no-restore $VERSION_PROPS
 
+      - name: Package mod zips (WobblyCWAN.Sdk)
+        if: steps.sdk.outputs.sdk == 'true'
+        shell: bash
+        env:
+          VERSION_PROPS: ${{ steps.version.outputs.props }}
+        run: |
+          set -euo pipefail
+          dotnet build "$PROJECT" -c Release --no-restore $VERSION_PROPS -t:CwanPack -p:CwanModId="$MOD_ID" -p:CwanPackDir="$PWD/dist/"
+          for z in dist/*.zip; do unzip -l "$z"; done
+
       - name: Package mod zip
-        id: zip
+        if: steps.sdk.outputs.sdk != 'true'
         shell: bash
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -147,12 +171,11 @@ jobs:
           zip_name="$MOD_ID-$VERSION.zip"
           (cd dist/stage && zip -r "../$zip_name" "$MOD_ID")
           unzip -l "dist/$zip_name"
-          echo "name=$zip_name" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v7
         with:
           name: mod-zip
-          path: dist/${{ steps.zip.outputs.name }}
+          path: dist/*.zip
           if-no-files-found: error
 
       - name: Pack NuGet package
@@ -173,13 +196,12 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          ZIP: dist/${{ steps.zip.outputs.name }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "$ZIP" --clobber
+            gh release upload "$GITHUB_REF_NAME" dist/*.zip --clobber
           else
-            gh release create "$GITHUB_REF_NAME" "$ZIP" \
+            gh release create "$GITHUB_REF_NAME" dist/*.zip \
               --title "$MOD_ID $VERSION" --generate-notes --verify-tag
           fi
